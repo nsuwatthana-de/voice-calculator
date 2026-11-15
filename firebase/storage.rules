@@ -1,0 +1,23 @@
+rules_version = '2';
+
+// slips/{orderId}/{memberId}  รูปสลิปโอนเงิน (อ่านได้ผ่านลิงก์, เขียนได้เป็นรูปไม่เกิน 2 MB)
+// qr/{orderId}                รูป QR ชำระเงินของออเดอร์ (แอดมินเท่านั้น)
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isAdmin() {
+      return request.auth != null && request.auth.token.teacher == true;
+    }
+
+    match /slips/{orderId}/{memberId} {
+      allow read: if true;
+      allow write: if request.resource.size < 2 * 1024 * 1024 &&
+        request.resource.contentType.matches('image/.*');
+      allow delete: if isAdmin();
+    }
+
+    match /qr/{orderId} {
+      allow read: if true;
+      allow write, delete: if isAdmin();
+    }
+  }
+}

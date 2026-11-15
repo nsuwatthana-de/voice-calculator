@@ -1,0 +1,43 @@
+rules_version = '2';
+
+// ผังข้อมูล
+//   orders/{orderId}                              ข้อมูลออเดอร์ (ชื่องาน ราคา ร้าน) + qrUrl
+//   orders/{orderId}/members/{memberId}           สมาชิก (ไซส์ เบอร์ ยอดโอน สถานะจ่าย สลิป)
+//   orders/{orderId}/history/{historyId}          ประวัติทุกการแก้ไข/ลบ (ดูได้เฉพาะแอดมิน)
+//
+// รหัสออเดอร์และรหัสสมาชิกเป็นค่าสุ่มยาว จึงเดาไม่ได้ ลิงก์สมาชิกมีรหัสนี้อยู่
+// แอดมิน = ผู้ใช้ที่มี custom claim teacher=true (ตั้งด้วย Admin SDK)
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAdmin() {
+      return request.auth != null && request.auth.token.teacher == true;
+    }
+    // สมาชิกแก้ได้เฉพาะฟิลด์ข้อมูลส่วนตัว และแจ้งจ่ายได้ ยอด/จ่ายเงินสด/ลบ ทำได้เฉพาะแอดมิน
+    function memberEditsOnly() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+        'name', 'back', 'num', 'phone', 'shirt', 'pants', 'paid', 'slipPath', 'slipUrl', 'updatedAt'
+      ]) && request.resource.data.name is string && request.resource.data.name.size() > 0;
+    }
+
+    match /orders/{orderId} {
+      allow get: if true;               // ลิงก์ที่มีรหัสออเดอร์เปิดได้
+      allow list, create, delete: if isAdmin();
+      allow update: if isAdmin();
+
+      match /members/{memberId} {
+        allow get: if true;             // ลิงก์ส่วนตัวของสมาชิก
+        allow list, delete: if isAdmin();
+        allow create: if isAdmin() || (request.resource.data.name is string && request.resource.data.name.size() > 0);
+        allow update: if isAdmin() || memberEditsOnly();
+      }
+
+      match /history/{historyId} {
+        allow read, list: if isAdmin();
+        allow create: if request.resource.data.text is string && request.resource.data.text.size() <= 300;
+        allow update, delete: if false;  // แก้หรือลบประวัติไม่ได้
+      }
+    }
+  }
+}

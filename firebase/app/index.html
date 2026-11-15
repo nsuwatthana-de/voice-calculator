@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Uniform Order</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f5f8ff;--card:#fff;--text:#172b52;--muted:#6b7b99;--line:#dce5f3;--accent:#ff299b;--navy:#102b61;--gradient:linear-gradient(120deg,#ff299b,#19bfff);--ok:#1b7f3b;--ok-bg:#e6f8ee;--warn:#8a4b00;--warn-bg:#fff4e5;--bad:#c62828;--bad-bg:#fdeaea}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:Kanit,system-ui,sans-serif;font-size:16px;line-height:1.5;color-scheme:light}
+.topbar{background:var(--card);box-shadow:0 3px 18px #193c7010;padding:14px 16px}
+.logo{font-size:24px;font-weight:800;font-style:italic;color:var(--navy);max-width:760px;margin:0 auto}
+.logo span{color:var(--accent);margin-left:4px}
+.wrap{max-width:760px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:14px;box-shadow:0 5px 20px #193c7010}
+h2{font-size:1.1rem;margin:0 0 10px;color:var(--navy)}
+label{display:block;font-size:.85rem;color:var(--muted);font-weight:600;margin:8px 0 4px}
+input,select{width:100%;font:inherit;font-size:16px;min-height:46px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--text)}
+.grid{display:grid;grid-template-columns:1fr;gap:8px}
+@media(min-width:640px){.grid{grid-template-columns:1fr 1fr}}
+.btn{font:inherit;font-weight:700;min-height:44px;padding:8px 14px;border-radius:12px;border:1px solid var(--line);background:#fff;color:var(--text);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn.primary{background:var(--gradient);color:#fff;border:0}
+.btn.danger{color:var(--bad)}
+.list{display:grid;gap:8px}
+.list .btn{width:100%;justify-content:space-between;text-align:left}
+.badge{padding:4px 10px;border-radius:20px;font-size:.8rem;font-weight:700;white-space:nowrap}
+.full{background:var(--ok-bg);color:var(--ok)}.wait,.partial{background:var(--warn-bg);color:var(--warn)}.none{background:var(--bad-bg);color:var(--bad)}
+.note{color:var(--muted);font-size:.9rem;margin:6px 0 0}
+.warn{background:var(--warn-bg);color:var(--warn);padding:10px 12px;border-radius:12px;margin:8px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+ul.hist{padding-left:18px;margin:0}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<header class="topbar"><div class="logo">Uniform<span>Order</span></div></header>
+<main class="wrap">
+  <div id="status" class="warn hidden"></div>
+
+  <!-- ลิงก์แอดมิน: ?o=รหัสออเดอร์&admin=1 -->
+  <section id="adminLogin" class="card hidden">
+    <h2>เข้าสู่ระบบแอดมิน</h2>
+    <label for="adminEmail">อีเมลแอดมิน</label>
+    <input id="adminEmail" type="email" autocomplete="email">
+    <div class="row" style="margin-top:10px"><button class="btn primary" id="sendLink">ส่งลิงก์เข้าระบบ</button></div>
+    <p class="note">ระบบจะส่งลิงก์ไปที่อีเมล กดลิงก์นั้นเพื่อเข้าหน้าแอดมิน</p>
+  </section>
+
+  <!-- หน้าแอดมิน -->
+  <section id="adminView" class="hidden">
+    <div class="card">
+      <h2 id="orderTitle">ออเดอร์</h2>
+      <div class="grid">
+        <div><label>ชื่องาน</label><input data-o="name"></div>
+        <div><label>ทีม / โรงเรียน</label><input data-o="school"></div>
+        <div><label>ผู้สั่ง</label><input data-o="teacher"></div>
+        <div><label>ถึงร้าน</label><input data-o="shop"></div>
+        <div><label>ราคาต่อชุด (บาท)</label><input data-o="price" type="number" inputmode="decimal"></div>
+      </div>
+      <p class="note" id="adminSummary"></p>
+    </div>
+    <div class="card">
+      <h2>รายชื่อสมาชิก</h2>
+      <div class="list" id="adminList"></div>
+      <button class="btn primary" id="addMember" style="width:100%;margin-top:10px">+ เพิ่มสมาชิก</button>
+    </div>
+    <div class="card">
+      <h2>ประวัติการแก้ไข (แอดมินเท่านั้น)</h2>
+      <ul class="hist" id="historyList"></ul>
+    </div>
+  </section>
+
+  <!-- หน้าสมาชิก: ?o=รหัสออเดอร์&m=รหัสสมาชิก -->
+  <section id="memberView" class="hidden">
+    <div class="card" id="memberPick"></div>
+    <div class="card hidden" id="memberCard"></div>
+  </section>
+</main>
+
+<script type="module">
+import { firebaseConfig } from "./firebase-config.js";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, doc, getDoc, collection, getDocs, addDoc, updateDoc, deleteDoc, serverTimestamp, onSnapshot, query, orderBy } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getStorage, ref, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
+import { getAuth, isSignInWithEmailLink, sendSignInLinkToEmail, signInWithEmailLink, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+const SHIRT = ["SSS","SS","S","M","L","XL","2XL","3XL","4XL","5XL"];
+const PANTS = ["SS","S","M","L","XL"];
+const LABEL = { full:"จ่ายครบแล้ว", wait:"ยอดครบ รอสลิป", partial:"จ่ายไม่ครบ", none:"ยังไม่จ่าย" };
+const $ = id => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const ORDER = params.get("o") || "";
+const MEMBER = params.get("m") || "";
+const IS_ADMIN_LINK = params.get("admin") === "1";
+
+function showStatus(msg){ const el = $("status"); el.textContent = msg; el.classList.toggle("hidden", !msg); }
+function esc(s){ return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function baht(n){ return Number(n || 0).toLocaleString("th-TH") + " บาท"; }
+function telNumber(p){ const d = String(p || "").replace(/[^\d+]/g, ""); return d.replace(/\D/g, "").length >= 9 ? d : ""; }
+function hasPhone(m){ return telNumber(m.phone) !== ""; }
+function paidOf(m, price){
+  if (m.cash) return price;
+  if (m.amount !== undefined && m.amount !== null && m.amount !== "") return Math.min(Math.max(Number(m.amount) || 0, 0), price);
+  return m.paid ? price : 0;
+}
+function payStatus(m, price){
+  if (!(m.name && m.shirt && m.pants)) return "";
+  const p = paidOf(m, price);
+  if (price > 0 && p >= price) return (m.slipPath || m.cash) ? "full" : "wait";
+  return p > 0 ? "partial" : "none";
+}
+function sel(v, list){ return `<option value="">เลือก</option>` + list.map(s => `<option${s===v?" selected":""}>${s}</option>`).join(""); }
+
+if (!ORDER){
+  showStatus("ไม่พบรหัสออเดอร์ในลิงก์ ขอลิงก์ที่ถูกต้องจากแอดมิน");
+} else if (firebaseConfig.projectId === "YOUR_PROJECT_ID"){
+  showStatus("ยังไม่ได้ตั้งค่าโปรเจกต์ Firebase (แก้ไฟล์ firebase-config.js)");
+} else {
+  start();
+}
+
+async function start(){
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app), storage = getStorage(app), auth = getAuth(app);
+  const orderRef = doc(db, "orders", ORDER);
+
+  // ---------- บันทึกประวัติ (ทุกการแก้ไขและการลบ) ----------
+  async function log(by, text){
+    await addDoc(collection(db, "orders", ORDER, "history"), { by, text, at: serverTimestamp() });
+  }
+
+  // ---------- หน้าสมาชิก ----------
+  if (!IS_ADMIN_LINK){
+    if (!MEMBER){ showStatus("ไม่พบรหัสสมาชิกในลิงก์ ขอลิงก์ของตัวเองจากแอดมิน"); return; }
+    $("memberView").classList.remove("hidden");
+    const mref = doc(db, "orders", ORDER, "members", MEMBER);
+    const oSnap = await getDoc(orderRef);
+    if (!oSnap.exists()){ showStatus("ไม่พบออเดอร์นี้"); return; }
+    const order = oSnap.data();
+    onSnapshot(mref, snap => {
+      if (!snap.exists()){ $("memberCard").classList.add("hidden"); $("memberPick").innerHTML = `<p class="note">ไม่พบข้อมูลสมาชิกนี้ (อาจถูกลบแล้ว)</p>`; return; }
+      renderMember(snap.data(), order.info || {});
+    });
+
+    function renderMember(m, info){
+      const price = Number(info.price) || 0;
+      const st = payStatus(m, price);
+      $("memberPick").innerHTML = `<h2>${esc(m.name) || "-"}</h2><p class="note">${esc(info.name || "")}</p>`;
+      $("memberCard").classList.remove("hidden");
+      $("memberCard").innerHTML = `
+        <div class="grid">
+          <div><label>ชื่อ-สกุล</label><input data-f="name" value="${esc(m.name)}"></div>
+          <div><label>ชื่อหลังเสื้อ</label><input data-f="back" value="${esc(m.back)}"></div>
+          <div><label>เบอร์หลังเสื้อ</label><input data-f="num" value="${esc(m.num)}"></div>
+          <div><label>เบอร์โทรติดต่อ</label><input data-f="phone" inputmode="tel" value="${esc(m.phone)}" placeholder="08x-xxx-xxxx"></div>
+          <div><label>ไซส์เสื้อ</label><select data-f="shirt">${sel(m.shirt, SHIRT)}</select></div>
+          <div><label>ไซส์กางเกง</label><select data-f="pants">${sel(m.pants, PANTS)}</select></div>
+        </div>
+        <div class="card" style="margin-top:12px">
+          <h2>การจ่ายเงิน</h2>
+          <p><span class="badge ${st}">${LABEL[st] || "กรอกไม่ครบ"}</span></p>
+          <p>ยอดที่ต้องจ่าย <b>${price ? baht(price) : "-"}</b></p>
+          ${info.qrUrl ? `<div style="text-align:center"><img src="${esc(info.qrUrl)}" alt="QR ชำระเงิน" style="width:220px;max-width:100%;background:#fff;padding:8px;border-radius:12px;border:1px solid var(--line)"><div style="margin-top:8px"><a class="btn" href="${esc(info.qrUrl)}" download="QR-ชำระเงิน.png">บันทึกรูป QR</a></div></div>` : `<p class="note">ยังไม่มี QR ชำระเงิน</p>`}
+          ${m.slipUrl ? `<p><img src="${esc(m.slipUrl)}" alt="สลิป" style="width:120px;border-radius:10px"></p>` : `<p class="note">ยังไม่ได้แนบสลิป</p>`}
+          <div class="row" style="margin-top:8px">
+            <label class="btn" for="slipFile" style="cursor:pointer">แนบสลิปที่โอนแล้ว</label>
+            <input id="slipFile" type="file" accept="image/*" hidden>
+          </div>
+          <div class="row" style="margin-top:10px">
+            <button class="btn primary" id="markPaid" ${m.paid || !hasPhone(m) ? "disabled" : ""}>แจ้งจ่ายแล้ว</button>
+          </div>
+          ${hasPhone(m) ? "" : `<p class="note" style="color:var(--bad)">กรอกเบอร์โทรติดต่อก่อน จึงจะแจ้งจ่ายได้</p>`}
+        </div>`;
+    }
+
+    $("memberCard").addEventListener("change", async e => {
+      const f = e.target.dataset.f;
+      if (e.target.id === "slipFile") return uploadSlip(e.target.files[0]);
+      if (!f) return;
+      const snap = await getDoc(doc(db, "orders", ORDER, "members", MEMBER));
+      const old = snap.data()[f] ?? "";
+      const value = e.target.value;
+      await updateDoc(doc(db, "orders", ORDER, "members", MEMBER), { [f]: value, updatedAt: serverTimestamp() });
+      await log("member", `แก้${f} จาก ${old || "-"} เป็น ${value || "-"}`);
+    });
+    $("memberCard").addEventListener("click", async e => {
+      if (e.target.id !== "markPaid") return;
+      const snap = await getDoc(doc(db, "orders", ORDER, "members", MEMBER));
+      if (!hasPhone(snap.data())) return;
+      await updateDoc(doc(db, "orders", ORDER, "members", MEMBER), { paid: true, updatedAt: serverTimestamp() });
+      await log("member", "แจ้งจ่ายแล้ว");
+    });
+    async function uploadSlip(file){
+      if (!file) return;
+      if (file.size > 2 * 1024 * 1024){ showStatus("รูปสลิปใหญ่เกิน 2 MB ลองรูปที่เล็กลง"); return; }
+      const path = `slips/${ORDER}/${MEMBER}`;
+      await uploadBytes(ref(storage, path), file, { contentType: file.type });
+      const url = await getDownloadURL(ref(storage, path));
+      await updateDoc(doc(db, "orders", ORDER, "members", MEMBER), { slipPath: path, slipUrl: url, updatedAt: serverTimestamp() });
+      await log("member", "แนบสลิป");
+    }
+    return;
+  }
+
+  // ---------- หน้าแอดมิน ----------
+  onAuthStateChanged(auth, user => {
+    if (!user){ $("adminLogin").classList.remove("hidden"); return; }
+    user.getIdTokenResult().then(r => {
+      if (r.claims.teacher === true) openAdmin();
+      else { showStatus("บัญชีนี้ไม่มีสิทธิ์แอดมิน"); }
+    });
+  });
+  if (isSignInWithEmailLink(auth, location.href)){
+    let email = localStorage.getItem("emailForSignIn") || prompt("ยืนยันอีเมลแอดมิน");
+    if (email) await signInWithEmailLink(auth, email, location.href);
+    localStorage.removeItem("emailForSignIn");
+  }
+  $("sendLink").addEventListener("click", async () => {
+    const email = $("adminEmail").value.trim();
+    const url = location.origin + location.pathname + `?o=${encodeURIComponent(ORDER)}&admin=1`;
+    await sendSignInLinkToEmail(auth, email, { url, handleCodeInApp: true });
+    localStorage.setItem("emailForSignIn", email);
+    showStatus("ส่งลิงก์เข้าระบบไปที่อีเมลแล้ว");
+  });
+
+  async function openAdmin(){
+    $("adminView").classList.remove("hidden");
+    $("adminLogin").classList.add("hidden");
+    const oSnap = await getDoc(orderRef);
+    const info = oSnap.data()?.info || {};
+    $("orderTitle").textContent = oSnap.data()?.name || "ออเดอร์";
+    document.querySelectorAll("[data-o]").forEach(el => el.value = (el.dataset.o === "name" ? oSnap.data()?.name : info[el.dataset.o]) || "");
+    document.querySelectorAll("[data-o]").forEach(el => el.addEventListener("change", async () => {
+      const key = el.dataset.o;
+      const val = el.value;
+      if (key === "name") await updateDoc(orderRef, { name: val });
+      else await updateDoc(orderRef, { [`info.${key}`]: val });
+      await log("admin", `แก้${key} เป็น ${val || "-"}`);
+    }));
+
+    const q = query(collection(db, "orders", ORDER, "members"));
+    onSnapshot(q, snap => {
+      const price = Number(info.price) || 0;
+      const rows = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      const complete = rows.filter(m => m.name && m.shirt && m.pants);
+      const paid = complete.filter(m => payStatus(m, price) === "full").length;
+      $("adminSummary").textContent = `สมาชิก ${rows.length} คน · ชุดครบ ${complete.length} · จ่ายครบ ${paid} · ยอดรวม ${baht(complete.length * price)}`;
+      $("adminList").innerHTML = rows.map(m => {
+        const st = payStatus(m, price);
+        return `<button class="btn" data-member="${esc(m.id)}"><span>${esc(m.name) || "(ยังไม่มีชื่อ)"}</span>${st ? `<span class="badge ${st}">${LABEL[st]}</span>` : ""}</button>`;
+      }).join("") || `<p class="note">ยังไม่มีสมาชิก</p>`;
+    });
+    $("adminList").addEventListener("click", async e => {
+      const b = e.target.closest("[data-member]");
+      if (!b) return;
+      const id = b.dataset.member;
+      const snap = await getDoc(doc(db, "orders", ORDER, "members", id));
+      showMemberEditor(id, snap.data(), Number(info.price) || 0);
+    });
+    $("addMember").addEventListener("click", async () => {
+      const ref2 = await addDoc(collection(db, "orders", ORDER, "members"), { name: "", back: "", num: "", phone: "", shirt: "", pants: "", amount: "", cash: false, paid: false, updatedAt: serverTimestamp() });
+      await log("admin", "เพิ่มสมาชิกใหม่");
+      showMemberEditor(ref2.id, { name: "", back: "", num: "", phone: "", shirt: "", pants: "", amount: "", cash: false, paid: false }, Number(info.price) || 0);
+    });
+
+    // ประวัติทั้งหมด (แอดมินเท่านั้น)
+    onSnapshot(query(collection(db, "orders", ORDER, "history"), orderBy("at", "desc")), snap => {
+      $("historyList").innerHTML = snap.docs.map(d => {
+        const h = d.data();
+        return `<li>${esc(h.text)} <span class="note">· ${esc(h.by)}</span></li>`;
+      }).join("") || `<li class="note">ยังไม่มีประวัติ</li>`;
+    });
+
+    function showMemberEditor(id, m, price){
+      const box = document.createElement("div");
+      box.className = "card";
+      box.innerHTML = `
+        <h2>${esc(m.name) || "สมาชิกใหม่"}</h2>
+        <div class="grid">
+          <div><label>ชื่อ-สกุล</label><input data-f="name" value="${esc(m.name)}"></div>
+          <div><label>ชื่อหลังเสื้อ</label><input data-f="back" value="${esc(m.back)}"></div>
+          <div><label>เบอร์หลังเสื้อ</label><input data-f="num" value="${esc(m.num)}"></div>
+          <div><label>เบอร์โทรติดต่อ</label><input data-f="phone" value="${esc(m.phone)}"></div>
+          <div><label>ไซส์เสื้อ</label><select data-f="shirt">${sel(m.shirt, SHIRT)}</select></div>
+          <div><label>ไซส์กางเกง</label><select data-f="pants">${sel(m.pants, PANTS)}</select></div>
+          <div><label>ยอดที่โอน (บาท)</label><input data-f="amount" type="number" value="${esc(m.amount)}"></div>
+        </div>
+        <p class="note">${telNumber(m.phone) ? `<a class="btn" href="tel:${telNumber(m.phone)}">โทรหา ${esc(m.phone)}</a>` : ""}</p>
+        <div class="row" style="margin-top:8px">
+          <label><input type="checkbox" data-f="cash" ${m.cash ? "checked" : ""}> จ่ายเงินสดแล้ว</label>
+          <label><input type="checkbox" data-f="paid" ${m.paid ? "checked" : ""}> ยืนยันการจ่ายแล้ว</label>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <button class="btn" data-close>ปิด</button>
+          <button class="btn danger" data-delete>ลบสมาชิก</button>
+        </div>`;
+      $("adminList").after(box);
+      box.addEventListener("change", async e => {
+        const f = e.target.dataset.f;
+        if (!f) return;
+        const val = e.target.type === "checkbox" ? e.target.checked : e.target.value;
+        const old = (await getDoc(doc(db, "orders", ORDER, "members", id))).data()?.[f] ?? "";
+        await updateDoc(doc(db, "orders", ORDER, "members", id), { [f]: val, updatedAt: serverTimestamp() });
+        await log("admin", `แก้${f} จาก ${old || "-"} เป็น ${val === "" ? "-" : val}`);
+      });
+      box.addEventListener("click", async e => {
+        if (e.target.dataset.close !== undefined) return box.remove();
+        if (e.target.dataset.delete !== undefined){
+          if (!confirm("ลบสมาชิกคนนี้ใช่ไหม")) return;
+          const name = (await getDoc(doc(db, "orders", ORDER, "members", id))).data()?.name || "";
+          await log("admin", `ลบสมาชิก ${name || id}`);
+          await deleteDoc(doc(db, "orders", ORDER, "members", id));
+          box.remove();
+        }
+      });
+    }
+  }
+}
+</script>
+</body>
+</html>
